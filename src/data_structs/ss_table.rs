@@ -8,7 +8,7 @@ use std::marker::PhantomData;
 use std::rc::Rc;
 
 pub struct SSTable<K: Key, V: Value> {
-    path: String,
+    pub path: String,
     pub offsets: Vec<usize>,
     pub low_key: Vec<u8>,
     pub high_key: Vec<u8>,
@@ -229,11 +229,11 @@ impl<K: Key, V: Value> SSTable<K, V> {
         }
     }
 
-    pub fn merge(&self, other: &SSTable<K, V>) -> io::Result<SSTable<K, V>> {
+    pub fn merge(&self, other: &SSTable<K, V>, index: u8) -> io::Result<SSTable<K, V>> {
         let mut self_idx = 0;
         let mut other_idx = 0;
 
-        let file_name = format!("{}_l{}_{}.sstable", self.key_name, self.level + 1, 0);
+        let file_name = format!("{}_l{}_{}.sstable", self.key_name, self.level + 1, index);
         let path_name = format!(
             "{}{}/{}{}/{}/{}",
             DIR_PATH, DATA_PATH, self.db_name, TABLE_PATH, self.table_name, file_name
@@ -318,7 +318,7 @@ impl<K: Key, V: Value> SSTable<K, V> {
             db_name: String::from(&self.db_name),
             table_name: String::from(&self.table_name),
             key_name: String::from(&self.key_name),
-            level: 0,
+            level: self.level + 1,
         });
     }
 
@@ -329,14 +329,14 @@ impl<K: Key, V: Value> SSTable<K, V> {
         let key_len = usize::from_le_bytes(buf);
 
         let mut key_buf = vec![0u8; key_len];
-        self_file.read_exact(&mut key_buf);
+        self_file.read_exact(&mut key_buf)?;
         let mut val_len_buf = [0u8; size_of::<usize>()];
-        self_file.read_exact(&mut val_len_buf);
+        self_file.read_exact(&mut val_len_buf)?;
 
         let val_len = usize::from_le_bytes(val_len_buf);
 
         let mut val_buf = vec![0u8; val_len];
-        self_file.read_exact(&mut val_buf);
+        self_file.read_exact(&mut val_buf)?;
 
         return Ok(FileItem {
             key_len: key_len,

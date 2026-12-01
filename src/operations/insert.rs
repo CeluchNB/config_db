@@ -85,9 +85,7 @@ impl<'a> Insert<'a> {
             let mut map = map_cell.borrow_mut();
             let table_key = format!("{}_{}", table_name, index);
 
-            println!("Looking for table {}", &table_key);
             let tree = map.get(&String::from(&table_key)).unwrap();
-            println!("TREE SIZE {}", tree.size);
             if tree.size < 2 {
                 return Ok(());
             }
@@ -96,10 +94,8 @@ impl<'a> Insert<'a> {
                 let mut disk_map = disk_map_cell.borrow_mut();
                 let key = format!("{}_{}_{}", current_db, table_name, index);
                 if let Some(manager) = disk_map.get_mut(&key) {
-                    println!("Writing to same manager");
                     manager.write(tree).unwrap();
                 } else {
-                    println!("Writing to new manager");
                     let mut manager = SSTableManager::new(current_db, table_name, index);
                     manager.write(tree).unwrap();
                     disk_map.insert(key, manager);
@@ -117,7 +113,6 @@ impl<'a> Base for Insert<'a> {
     const OP_NAME: &'static str = "insert";
 
     fn validate(&self) -> std::io::Result<()> {
-        println!("In validate");
         let current_user = self.current_user()?;
         let current_db = self.current_db(&current_user)?;
         let table_name: String = self.args[1].clone();
@@ -150,7 +145,6 @@ impl<'a> Base for Insert<'a> {
             return Err(io::Error::new(io::ErrorKind::Other, "Fields do not match"));
         }
 
-        // TODO: VALIDATE ARG LEN <= 50 bytes
         Ok(())
     }
 
@@ -181,9 +175,6 @@ impl<'a> Base for Insert<'a> {
             self.insert_memory(index_field, &table_name, &index, &field_args_vec)?;
             self.memtable_to_disk(&current_db, &table_name, &index)?;
         }
-        // LSM -> insert into memtable (might need more like a storetable)
-        //  merge into layer 1
-        //  recurse down
         // B-Tree -> find appropriate page
         //  insert
         //  determine if split needed

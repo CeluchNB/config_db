@@ -26,12 +26,16 @@ impl SSTableManager {
     // atomic write commercial
     pub fn write(&mut self, tree: &RBTree<String, String>) -> io::Result<()> {
         let mut level: u8 = 0;
+        let mut map_count: HashMap<u8, u8> = HashMap::new();
+
+        for (level, count) in &self.tables {
+            map_count.insert(level.clone(), count.len() as u8);
+        }
         while let Some(table_vec) = self.tables.get_mut(&level) {
             let index = table_vec.len();
             // TODO: START HERE - Getting to the 8th element fails
             if level == 0 {
                 // actually insert the tree
-                println!("INSERTING INTO NEW TREE");
                 let table = SSTable::new(
                     self.db_name.as_str(),
                     self.table_name.as_str(),
@@ -50,11 +54,11 @@ impl SSTableManager {
                 // merge if more than 2 trees in level
                 let table1 = &table_vec[0];
                 let table2 = &table_vec[1];
-                println!("MERGING");
 
-                let new_table = table1.merge(table2)?;
+                let level_index: u8 = map_count.get(&level).unwrap_or(&0u8).clone();
+
+                let new_table = table1.merge(table2, level_index)?;
                 for ss_table in &mut *table_vec {
-                    println!("DELETING VEC");
                     ss_table.delete()?;
                 }
                 table_vec.clear();
@@ -69,57 +73,5 @@ impl SSTableManager {
             }
         }
         Ok(())
-    }
-
-    fn all_tables(&self) -> io::Result<Vec<String>> {
-        let table_dir = format!(
-            "{}{}/{}{}/{}",
-            DIR_PATH, DATA_PATH, self.db_name, "/tables", self.table_name
-        );
-
-        let mut files = vec![];
-        for entry in fs::read_dir(table_dir)? {
-            let entry = entry?;
-            let file_type = entry.file_type()?;
-
-            if file_type.is_file() {
-                if entry
-                    .file_name()
-                    .to_string_lossy()
-                    .contains(self.key.as_str())
-                {
-                    files.push(entry.file_name().to_string_lossy().to_string());
-                }
-            }
-        }
-
-        return Ok(files);
-    }
-
-    pub fn should_merge() -> bool {
-        return true;
-    }
-
-    pub fn next_index(files: Vec<String>) -> u8 {
-        let mut index = 0;
-        for file in files {}
-
-        return 8;
-    }
-
-    pub fn next_level() -> String {
-        return String::from("");
-    }
-
-    fn parse_file(file: &str) -> [u8; 2] {
-        let elements: Vec<&str> = file.split("_").collect();
-        return [
-            elements[1][1..].parse().unwrap(),
-            elements[2].parse().unwrap(),
-        ];
-    }
-
-    fn key(&self, level: u8, index: u8) -> String {
-        return format!("{}_{}", level, index);
     }
 }
