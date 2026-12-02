@@ -1,6 +1,6 @@
 use super::Base;
 use crate::db_constants::{CURRENT_USER_FILE, DATA_PATH, DIR_PATH, REGISTER_FILE};
-use crate::in_mem_data::DATA;
+use crate::in_mem_data::{DATA, DISK_DATA};
 use std::fs;
 use std::io;
 
@@ -9,6 +9,7 @@ pub struct Get<'a> {
 }
 
 impl<'a> Get<'a> {
+    // get table_name key
     pub fn new(args: &'a [String]) -> Self {
         Self { args: args }
     }
@@ -35,29 +36,41 @@ impl<'a> Get<'a> {
         ))
     }
 
-    fn search_memory(&self, table_name: &String) -> bool {
-        DATA.with(|map_cell| {
+    fn search_memory(&self, table_name: &str, index: &str) -> Option<String> {
+        return DATA.with(|map_cell| {
             let map = map_cell.borrow_mut();
-            let tree = map.get(table_name).unwrap();
+            let table_key = format!("{}_{}", table_name, index);
+
+            let tree = map.get(&table_key).unwrap();
             let id_arg = &self.args[2];
 
             let id: String = String::from(id_arg); // .parse().unwrap();
             match tree.find(id) {
                 Some(result) => {
-                    return true;
+                    return Some(result.borrow().val.clone());
                 }
-                None => return false,
+                None => {
+                    return None;
+                }
             }
         });
-
-        return false;
     }
 
-    fn search_ss_table(&self) -> std::io::Result<()> {
-        let current_user = self.current_user()?;
-        let current_db = self.current_db(&current_user);
+    fn search_ss_table(&self, table_name: &str, index: &str) -> Option<String> {
+        let current_name = self.current_user().unwrap();
+        let current_db = self.current_db(&current_name).unwrap();
+        return DISK_DATA.with(|map_cell| {
+            let map = map_cell.borrow_mut();
+            let table_key = format!("{}_{}_{}", current_db, table_name, index);
 
-        Ok(())
+            if let Some(table_manager) = map.get(&table_key) {
+                let id_arg = &self.args[2];
+
+                return table_manager.get_value(id_arg);
+            } else {
+            }
+            return None;
+        });
     }
 }
 
@@ -70,7 +83,13 @@ impl<'a> Base for Get<'a> {
 
     fn perform(&self) -> std::io::Result<()> {
         let table_name = &self.args[1];
-        self.search_memory(table_name);
+        match self.search_memory(table_name, "id") {
+            Some(result) => println!("FOUND {}", result),
+            None => match self.search_ss_table(table_name, "id") {
+                Some(result) => println!("FOUND {}", result),
+                None => println!("NOT FOUND"),
+            },
+        }
         Ok(())
     }
 

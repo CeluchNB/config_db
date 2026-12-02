@@ -74,4 +74,25 @@ impl SSTableManager {
         }
         Ok(())
     }
+
+    pub fn get_value(&self, key: &str) -> Option<String> {
+        let key_bytes = String::from(key).into_bytes();
+        for (_level, tables) in &self.tables {
+            for table in tables {
+                if key_bytes < table.low_key || key_bytes > table.high_key {
+                    continue;
+                } else {
+                    match table.get_value(String::from(key)) {
+                        Some(result) => {
+                            return Some(result);
+                        }
+                        None => {
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+        return None;
+    }
 }

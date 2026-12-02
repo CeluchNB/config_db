@@ -86,7 +86,7 @@ impl<'a> Insert<'a> {
             let table_key = format!("{}_{}", table_name, index);
 
             let tree = map.get(&String::from(&table_key)).unwrap();
-            if tree.size < 2 {
+            if tree.size < 5 {
                 return Ok(());
             }
 
