@@ -1,4 +1,4 @@
-use crate::data_structs::{Color, RBNode, RBTree, SSTable};
+use crate::data_structs::{BTree, Color, RBNode, RBTree, SSTable};
 use crate::initializer::initialize;
 use crate::operations::{
     Base, ConnectDB, CreateDB, CreateTable, CreateUser, Get, Insert, SelectUser,
@@ -162,11 +162,14 @@ fn main() {
         n.unwrap().borrow().print_me();
     }*/
 
-    let args: Vec<String> = env::args().collect();
+    let b_tree = BTree::<String, String>::new("users_1", "cars", "id");
+    println!("TREE: {}", b_tree.path);
+
+    /*let args: Vec<String> = env::args().collect();
     if args.len() == 2 && &args[1] == "start" {
         initialize().unwrap();
         start().unwrap();
     }
 
-    process_args(&args[1..]).unwrap();
+    process_args(&args[1..]).unwrap();*/
 }
