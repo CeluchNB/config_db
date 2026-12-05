@@ -1,7 +1,7 @@
 use crate::data_structs::types::{Key, Value};
 use crate::db_constants::{DATA_PATH, DIR_PATH, TABLE_PATH};
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufRead, BufReader, Read};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::marker::PhantomData;
 
 pub struct BTree<K: Key, V: Value> {
@@ -20,7 +20,7 @@ impl<K: Key, V: Value> BTree<K, V> {
         );
         let file = File::create(&path_name).unwrap();
 
-        file.set_len(536_870_912).unwrap();
+        file.set_len(4096).unwrap();
 
         Self {
             root: Page::<K, V>::new(0, path_name.as_str(), PageType::Val),
@@ -31,14 +31,25 @@ impl<K: Key, V: Value> BTree<K, V> {
     }
 
     pub fn insert(&self, key: K, val: V) -> io::Result<()> {
+        let mut page = Page::<K, V>::read_block(self.path.as_str(), 0)?;
+        page.insert(key, val)?;
+
         Ok(())
     }
 
     pub fn get_value(&self, key: K) -> Option<V> {
+        let page = Page::<K, V>::read_block(self.path.as_str(), 0).unwrap();
+        // binary search? Or some math for direct access?
+        for item in page.items {
+            if item.key == key {
+                return Some(item.val);
+            }
+        }
         None
     }
 }
 
+#[derive(PartialEq, Debug)]
 enum PageType {
     Val,
     Ref,
@@ -46,13 +57,13 @@ enum PageType {
 
 struct PageItem<K: Key, V: Value> {
     key: K,
-    key_len: u32,
+    key_len: usize,
     val: V,
-    val_len: u32,
+    val_len: usize,
 }
 
 impl<K: Key, V: Value> PageItem<K, V> {
-    pub fn new(key_len: u32, key: K, val_len: u32, val: V) -> Self {
+    pub fn new(key_len: usize, key: K, val_len: usize, val: V) -> Self {
         Self {
             key,
             key_len,
@@ -95,9 +106,13 @@ impl<K: Key, V: Value> Page<K, V> {
 
         let mut vec = Vec::new();
 
-        while file.fill_buf()?.is_empty() {
+        loop {
             let mut buf = [0u8; size_of::<usize>()];
             file.read_exact(&mut buf)?;
+            let is_empty = buf.iter().all(|x| x.clone() == (0 as u8));
+            if is_empty {
+                break;
+            };
 
             let key_len = usize::from_le_bytes(buf);
             let mut key_buf = vec![0u8; key_len];
@@ -111,9 +126,9 @@ impl<K: Key, V: Value> Page<K, V> {
             file.read_exact(&mut val_buf)?;
 
             vec.push(PageItem::new(
-                key_len as u32,
+                key_len,
                 K::from_utf8(key_buf),
-                val_len as u32,
+                val_len,
                 V::from_utf8(val_buf),
             ));
         }
@@ -126,7 +141,19 @@ impl<K: Key, V: Value> Page<K, V> {
     }
 
     fn insert(&mut self, key: K, val: V) -> io::Result<()> {
-        let mut items = self.items;
+        let mut idx = 0;
+        for item in &self.items {
+            if item.key > key {
+                break;
+            }
+            idx += 1;
+        }
+
+        let key_len = key.len();
+        let val_len = val.len();
+        self.items
+            .insert(idx, PageItem::new(key_len, key, val_len, val));
+        self.write_block()?;
 
         Ok(())
     }
@@ -139,7 +166,23 @@ impl<K: Key, V: Value> Page<K, V> {
         None
     }
 
-    fn write_block(&self, items: Vec<PageItem<K, V>>) -> io::Result<()> {
+    fn write_block(&self) -> io::Result<()> {
+        let mut file = OpenOptions::new().write(true).open(&self.path)?;
+
+        let type_bit: u8 = if self.page_type == PageType::Ref {
+            1
+        } else {
+            0
+        };
+        file.write_all(&[type_bit])?;
+        for item in &self.items {
+            file.write_all(&item.key_len.to_le_bytes())?;
+            file.write_all(&item.key.clone().into_bytes())?;
+            file.write_all(&item.val_len.to_le_bytes())?;
+            file.write_all(&item.val.clone().into_bytes())?;
+        }
+        file.flush()?;
+
         Ok(())
     }
 }

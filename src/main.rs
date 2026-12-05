@@ -164,6 +164,14 @@ fn main() {
 
     let b_tree = BTree::<String, String>::new("users_1", "cars", "id");
     println!("TREE: {}", b_tree.path);
+    b_tree
+        .insert(String::from("10"), String::from("test"))
+        .unwrap();
+    let result = b_tree.get_value(String::from("10"));
+    match result {
+        Some(val) => println!("VAL: {}", val),
+        None => println!("NONE"),
+    };
 
     /*let args: Vec<String> = env::args().collect();
     if args.len() == 2 && &args[1] == "start" {
