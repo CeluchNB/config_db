@@ -40,12 +40,12 @@ impl<K: Key, V: Value> BTree<K, V> {
     pub fn get_value(&self, key: K) -> Option<V> {
         let page = Page::<K, V>::read_block(self.path.as_str(), 0).unwrap();
         // binary search? Or some math for direct access?
-        for item in page.items {
+        /* for item in page.items {
             if item.key == key {
                 return Some(item.val);
             }
-        }
-        None
+        } */
+        page.get_value(key)
     }
 }
 
@@ -162,8 +162,22 @@ impl<K: Key, V: Value> Page<K, V> {
         Ok(())
     }
 
-    fn get_value(&self) -> Option<V> {
-        None
+    fn get_value(&self, key: K) -> Option<V> {
+        let mut idx;
+        let mut low_idx = 0;
+        let mut high_idx = self.items.len() - 1;
+        loop {
+            idx = low_idx + (high_idx - low_idx) / 2;
+            if self.items[idx].key == key {
+                return Some(self.items[idx].val.clone());
+            } else if low_idx >= high_idx {
+                return None;
+            } else if self.items[idx].key < key {
+                low_idx = idx + 1;
+            } else {
+                high_idx = idx - 1;
+            }
+        }
     }
 
     fn write_block(&self) -> io::Result<()> {
