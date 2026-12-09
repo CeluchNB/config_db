@@ -1,8 +1,12 @@
 use crate::data_structs::types::{Key, Value};
 use crate::db_constants::{DATA_PATH, DIR_PATH, TABLE_PATH};
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, BufRead, BufReader, Read, Write};
+use std::io::{self, BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::marker::PhantomData;
+
+const PAGE_SIZE: u16 = 512;
+const PAGES: u16 = 21;
+const BRANCHING_FACTOR: u16 = 4;
 
 pub struct BTree<K: Key, V: Value> {
     pub root: Page<K, V>,
@@ -20,7 +24,7 @@ impl<K: Key, V: Value> BTree<K, V> {
         );
         let file = File::create(&path_name).unwrap();
 
-        file.set_len(4096).unwrap();
+        file.set_len((PAGE_SIZE * PAGES) as u64).unwrap();
 
         Self {
             root: Page::<K, V>::new(0, path_name.as_str(), PageType::Val),
@@ -32,19 +36,53 @@ impl<K: Key, V: Value> BTree<K, V> {
 
     pub fn insert(&self, key: K, val: V) -> io::Result<()> {
         let mut page = Page::<K, V>::read_block(self.path.as_str(), 0)?;
-        page.insert(key, val)?;
+        let mut idx = 0;
+        let mut items: Vec<PageItem<K, V>> = page
+            .items
+            .iter()
+            .map(|x| PageItem::new(x.key_len, x.key.clone(), x.val_len, x.val.clone()))
+            .collect();
+
+        for item in &items {
+            if item.key > key {
+                break;
+            }
+            idx += 1;
+        }
+
+        let key_len = key.len();
+        let val_len = val.len();
+        items.insert(idx, PageItem::new(key_len, key, val_len, val));
+
+        let vec_len = items.iter().fold(0, |len, el| {
+            len + el.key_len + size_of::<usize>() + el.val_len + size_of::<usize>()
+        });
+        println!("VEC LEN {}", vec_len);
+        if vec_len > 400 {
+            // split
+            println!("HIT LEN");
+            // split items in half
+            let items1 = &items[0..(items.len() / 2)].to_vec();
+            let items2 = &items[(items.len() / 2)..].to_vec();
+            // must recurse up to find ref page
+            let mut page1: Page<K, V> = Page::new(PAGE_SIZE as u32, &self.path, PageType::Val);
+            let mut page2: Page<K, V> =
+                Page::new((PAGE_SIZE * 2) as u32, &self.path, PageType::Val);
+            page.clear_block()?;
+            page1.write_block(items1)?;
+            page2.write_block(items2)?;
+            // if there are more than 4 refs at root, next layer becomes ref
+            // otherwise add ref to current ref page
+        } else {
+            // write block back
+            page.write_block(&items)?;
+        }
 
         Ok(())
     }
 
     pub fn get_value(&self, key: K) -> Option<V> {
         let page = Page::<K, V>::read_block(self.path.as_str(), 0).unwrap();
-        // binary search? Or some math for direct access?
-        /* for item in page.items {
-            if item.key == key {
-                return Some(item.val);
-            }
-        } */
         page.get_value(key)
     }
 }
@@ -55,6 +93,7 @@ enum PageType {
     Ref,
 }
 
+#[derive(Clone)]
 struct PageItem<K: Key, V: Value> {
     key: K,
     key_len: usize,
@@ -95,6 +134,7 @@ impl<K: Key, V: Value> Page<K, V> {
         let mut file = BufReader::new(file);
 
         let page_type: PageType;
+        file.seek(SeekFrom::Start(offset as u64))?;
         let mut page_type_buf = [0u8; 1];
         file.read_exact(&mut page_type_buf)?;
 
@@ -141,7 +181,7 @@ impl<K: Key, V: Value> Page<K, V> {
     }
 
     fn insert(&mut self, key: K, val: V) -> io::Result<()> {
-        let mut idx = 0;
+        /* let mut idx = 0;
         for item in &self.items {
             if item.key > key {
                 break;
@@ -153,7 +193,7 @@ impl<K: Key, V: Value> Page<K, V> {
         let val_len = val.len();
         self.items
             .insert(idx, PageItem::new(key_len, key, val_len, val));
-        self.write_block()?;
+        self.write_block()?; */
 
         Ok(())
     }
@@ -180,8 +220,22 @@ impl<K: Key, V: Value> Page<K, V> {
         }
     }
 
-    fn write_block(&self) -> io::Result<()> {
+    pub fn set_type(&mut self, page_type: PageType) -> io::Result<()> {
+        self.page_type = page_type;
+        Ok(())
+    }
+
+    pub fn clear_block(&mut self) -> io::Result<()> {
+        let zero = vec![0u8; PAGE_SIZE as usize];
         let mut file = OpenOptions::new().write(true).open(&self.path)?;
+        file.seek(SeekFrom::Start(self.offset as u64))?;
+        file.write_all(&zero)?;
+        Ok(())
+    }
+
+    pub fn write_block(&mut self, items: &Vec<PageItem<K, V>>) -> io::Result<()> {
+        let mut file = OpenOptions::new().write(true).open(&self.path)?;
+        file.seek(SeekFrom::Start(self.offset as u64))?;
 
         let type_bit: u8 = if self.page_type == PageType::Ref {
             1
@@ -189,7 +243,7 @@ impl<K: Key, V: Value> Page<K, V> {
             0
         };
         file.write_all(&[type_bit])?;
-        for item in &self.items {
+        for item in items {
             file.write_all(&item.key_len.to_le_bytes())?;
             file.write_all(&item.key.clone().into_bytes())?;
             file.write_all(&item.val_len.to_le_bytes())?;

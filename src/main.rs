@@ -164,22 +164,17 @@ fn main() {
 
     let b_tree = BTree::<String, String>::new("users_1", "cars", "id");
     println!("TREE: {}", b_tree.path);
-    b_tree
-        .insert(String::from("1"), String::from("test1"))
-        .unwrap();
-    b_tree
-        .insert(String::from("5"), String::from("test5"))
-        .unwrap();
-    b_tree
-        .insert(String::from("3"), String::from("test3"))
-        .unwrap();
-    b_tree
-        .insert(String::from("2"), String::from("test2"))
-        .unwrap();
-    b_tree
-        .insert(String::from("4"), String::from("test4"))
-        .unwrap();
-    let result = b_tree.get_value(String::from("1"));
+
+    let elements = vec![
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+    ];
+    for el in elements {
+        b_tree
+            .insert(format!("{}", el), format!("test{}", el))
+            .unwrap();
+    }
+
+    let result = b_tree.get_value(String::from("2"));
     match result {
         Some(val) => println!("VAL: {}", val),
         None => println!("NONE"),
