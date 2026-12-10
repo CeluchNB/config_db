@@ -166,7 +166,7 @@ fn main() {
     println!("TREE: {}", b_tree.path);
 
     let elements = vec![
-        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
+        1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
     ];
     for el in elements {
         b_tree
@@ -174,11 +174,11 @@ fn main() {
             .unwrap();
     }
 
-    let result = b_tree.get_value(String::from("2"));
+    /* let result = b_tree.get_value(String::from("2"));
     match result {
         Some(val) => println!("VAL: {}", val),
         None => println!("NONE"),
-    };
+    }; */
 
     /*let args: Vec<String> = env::args().collect();
     if args.len() == 2 && &args[1] == "start" {

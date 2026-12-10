@@ -65,10 +65,31 @@ impl<K: Key, V: Value> BTree<K, V> {
             let items1 = &items[0..(items.len() / 2)].to_vec();
             let items2 = &items[(items.len() / 2)..].to_vec();
             // must recurse up to find ref page
-            let mut page1: Page<K, V> = Page::new(PAGE_SIZE as u32, &self.path, PageType::Val);
-            let mut page2: Page<K, V> =
-                Page::new((PAGE_SIZE * 2) as u32, &self.path, PageType::Val);
+            let split: [u16; 2] = [PAGE_SIZE, PAGE_SIZE * 2];
             page.clear_block()?;
+            let ref_items: Vec<PageItem<K, String>> = vec![
+                PageItem::new(
+                    items1[0].key_len,
+                    items1[0].key.clone(),
+                    split[0].to_string().len(),
+                    split[0].to_string(),
+                ),
+                PageItem::new(
+                    items2[0].key_len,
+                    items2[0].key.clone(),
+                    split[1].to_string().len(),
+                    split[1].to_string(),
+                ),
+            ];
+            let mut ref_page = Page::new(0, &self.path, PageType::Ref);
+            println!(
+                "WRITING REF ITEMS {} {}",
+                ref_items[0].key, ref_items[0].val
+            );
+            ref_page.write_block(&ref_items)?;
+
+            let mut page1: Page<K, V> = Page::new(split[0] as u32, &self.path, PageType::Val);
+            let mut page2: Page<K, V> = Page::new(split[1] as u32, &self.path, PageType::Val);
             page1.write_block(items1)?;
             page2.write_block(items2)?;
             // if there are more than 4 refs at root, next layer becomes ref
