@@ -168,10 +168,15 @@ fn main() {
     let elements = vec![
         1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18,
     ];
-    for el in elements {
+    for el in &elements {
         b_tree
             .insert(format!("{}", el), format!("test{}", el))
             .unwrap();
+    }
+
+    for el in &elements {
+        let tree1_result = b_tree.get_value(format!("{}", el)).unwrap();
+        println!("KEY {} VAL {}", el, tree1_result);
     }
 
     /* let result = b_tree.get_value(String::from("2"));

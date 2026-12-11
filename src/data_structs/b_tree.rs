@@ -57,10 +57,10 @@ impl<K: Key, V: Value> BTree<K, V> {
         let vec_len = items.iter().fold(0, |len, el| {
             len + el.key_len + size_of::<usize>() + el.val_len + size_of::<usize>()
         });
-        println!("VEC LEN {}", vec_len);
+        // println!("VEC LEN {}", vec_len);
         if vec_len > 400 {
             // split
-            println!("HIT LEN");
+            // println!("HIT LEN");
             // split items in half
             let items1 = &items[0..(items.len() / 2)].to_vec();
             let items2 = &items[(items.len() / 2)..].to_vec();
@@ -82,10 +82,10 @@ impl<K: Key, V: Value> BTree<K, V> {
                 ),
             ];
             let mut ref_page = Page::new(0, &self.path, PageType::Ref);
-            println!(
+            /* println!(
                 "WRITING REF ITEMS {} {}",
                 ref_items[0].key, ref_items[0].val
-            );
+            );*/
             ref_page.write_block(&ref_items)?;
 
             let mut page1: Page<K, V> = Page::new(split[0] as u32, &self.path, PageType::Val);
@@ -103,8 +103,37 @@ impl<K: Key, V: Value> BTree<K, V> {
     }
 
     pub fn get_value(&self, key: K) -> Option<V> {
-        let page = Page::<K, V>::read_block(self.path.as_str(), 0).unwrap();
-        page.get_value(key)
+        let mut page = Page::<K, V>::read_block(self.path.as_str(), 0).unwrap();
+        loop {
+            // println!("PAGE TYPE {:?}", page.page_type);
+            if page.page_type == PageType::Val {
+                // println!("LOOKING FOR GET VALUE");
+                return page.get_value(key);
+            }
+
+            let mut idx = 0;
+            loop {
+                if page.items[idx].key > key {
+                    if idx == 0 {
+                        return None;
+                    }
+                    // println!("VAL {}", page.items[idx].val);
+                    page = Page::<K, V>::read_block(
+                        self.path.as_str(),
+                        page.items[idx - 1].val.to_u32(),
+                    )
+                    .unwrap();
+                    break;
+                } else if idx == page.items.len() - 1 {
+                    // new page at idx
+                    page =
+                        Page::<K, V>::read_block(self.path.as_str(), page.items[idx].val.to_u32())
+                            .unwrap();
+                    break;
+                }
+                idx += 1;
+            }
+        }
     }
 }
 
@@ -201,34 +230,14 @@ impl<K: Key, V: Value> Page<K, V> {
         })
     }
 
-    fn insert(&mut self, key: K, val: V) -> io::Result<()> {
-        /* let mut idx = 0;
-        for item in &self.items {
-            if item.key > key {
-                break;
-            }
-            idx += 1;
-        }
-
-        let key_len = key.len();
-        let val_len = val.len();
-        self.items
-            .insert(idx, PageItem::new(key_len, key, val_len, val));
-        self.write_block()?; */
-
-        Ok(())
-    }
-
-    fn split(&self) -> io::Result<()> {
-        Ok(())
-    }
-
     fn get_value(&self, key: K) -> Option<V> {
         let mut idx;
         let mut low_idx = 0;
         let mut high_idx = self.items.len() - 1;
+        // println!("IN GET VAL");
         loop {
             idx = low_idx + (high_idx - low_idx) / 2;
+            //  println!("KEY {}", self.items[idx].key);
             if self.items[idx].key == key {
                 return Some(self.items[idx].val.clone());
             } else if low_idx >= high_idx {
@@ -258,7 +267,7 @@ impl<K: Key, V: Value> Page<K, V> {
         let mut file = OpenOptions::new().write(true).open(&self.path)?;
         file.seek(SeekFrom::Start(self.offset as u64))?;
 
-        let type_bit: u8 = if self.page_type == PageType::Ref {
+        let type_bit: u8 = if self.page_type == PageType::Val {
             1
         } else {
             0

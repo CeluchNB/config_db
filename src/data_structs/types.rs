@@ -4,6 +4,7 @@ pub trait HasLen {
     fn len(&self) -> usize;
     fn into_bytes(self) -> Vec<u8>;
     fn from_utf8(bytes: Vec<u8>) -> Self;
+    fn to_u32(&self) -> u32;
 }
 
 impl HasLen for String {
@@ -17,6 +18,10 @@ impl HasLen for String {
 
     fn from_utf8(bytes: Vec<u8>) -> Self {
         String::from_utf8(bytes.clone()).unwrap()
+    }
+
+    fn to_u32(&self) -> u32 {
+        self.parse().unwrap()
     }
 }
 
