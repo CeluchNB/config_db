@@ -35,6 +35,7 @@ impl<K: Key, V: Value> BTree<K, V> {
     }
 
     pub fn insert(&self, key: K, val: V) -> io::Result<()> {
+        // TODO: START HERE, REF GETS OVERWRITTEN w/ VAL TYPE + VALS
         let mut page = Page::<K, V>::read_block(self.path.as_str(), 0)?;
         let mut idx = 0;
         let mut items: Vec<PageItem<K, V>> = page
@@ -52,40 +53,82 @@ impl<K: Key, V: Value> BTree<K, V> {
 
         let key_len = key.len();
         let val_len = val.len();
-        items.insert(idx, PageItem::new(key_len, key, val_len, val));
+        items.insert(idx, PageItem::new(key_len, key.clone(), val_len, val));
 
         let vec_len = items.iter().fold(0, |len, el| {
             len + el.key_len + size_of::<usize>() + el.val_len + size_of::<usize>()
         });
-        // println!("VEC LEN {}", vec_len);
         if vec_len > 400 {
+            println!("HITTING LIMIT");
             // split
-            // println!("HIT LEN");
-            // split items in half
             let items1 = &items[0..(items.len() / 2)].to_vec();
             let items2 = &items[(items.len() / 2)..].to_vec();
+            let parent_offset =
+                (page.offset as i32 - 1).abs() / BRANCHING_FACTOR as i32 / PAGE_SIZE as i32;
+
+            println!("PARENT OFFSET {}", parent_offset);
+            let mut ref_page = Page::read_block(&self.path, parent_offset as u32)?;
+            let mut ref_items: Vec<PageItem<K, String>>;
+            let split: [u16; 2];
+            if ref_page.page_type == PageType::Val {
+                println!("REF PAGE IS VAL");
+                split = [PAGE_SIZE, PAGE_SIZE * 2];
+                page.clear_block()?;
+
+                ref_items = vec![
+                    PageItem::new(
+                        items1[0].key_len,
+                        items1[0].key.clone(),
+                        split[0].to_string().len(),
+                        split[0].to_string(),
+                    ),
+                    PageItem::new(
+                        items2[0].key_len,
+                        items2[0].key.clone(),
+                        split[1].to_string().len(),
+                        split[1].to_string(),
+                    ),
+                ];
+            } else {
+                println!("ALREADY REF");
+                // TODO: HANDLE CHECKING UP A LEVEL
+                ref_items = ref_page.items.clone();
+                let mut ref_idx = 0;
+                loop {
+                    println!(
+                        "REF IDX {} REF KEY {} KEY {}",
+                        ref_idx, ref_items[ref_idx].key, key
+                    );
+                    if ref_items[ref_idx].key >= key.clone() {
+                        break;
+                    }
+                    ref_idx += 1;
+                }
+                // TODO: NEED TO HANDLE LEVEL
+                split = [
+                    PAGE_SIZE * (ref_idx as u16 + 1),
+                    PAGE_SIZE * (ref_idx as u16 + 2),
+                ];
+                ref_items.insert(
+                    ref_idx,
+                    PageItem::new(
+                        items2[0].key_len,
+                        items2[0].key.clone(),
+                        split[1].to_string().len(),
+                        split[1].to_string(),
+                    ),
+                );
+            }
             // must recurse up to find ref page
-            let split: [u16; 2] = [PAGE_SIZE, PAGE_SIZE * 2];
-            page.clear_block()?;
-            let ref_items: Vec<PageItem<K, String>> = vec![
-                PageItem::new(
-                    items1[0].key_len,
-                    items1[0].key.clone(),
-                    split[0].to_string().len(),
-                    split[0].to_string(),
-                ),
-                PageItem::new(
-                    items2[0].key_len,
-                    items2[0].key.clone(),
-                    split[1].to_string().len(),
-                    split[1].to_string(),
-                ),
-            ];
-            let mut ref_page = Page::new(0, &self.path, PageType::Ref);
             /* println!(
                 "WRITING REF ITEMS {} {}",
                 ref_items[0].key, ref_items[0].val
             );*/
+            println!("SPLIT {:?}", split);
+            for item in &ref_items {
+                println!("REF ITEM {} {}", item.key, item.val);
+            }
+            ref_page.set_type(PageType::Ref)?;
             ref_page.write_block(&ref_items)?;
 
             let mut page1: Page<K, V> = Page::new(split[0] as u32, &self.path, PageType::Val);
@@ -96,6 +139,7 @@ impl<K: Key, V: Value> BTree<K, V> {
             // otherwise add ref to current ref page
         } else {
             // write block back
+            page.set_type(PageType::Val)?;
             page.write_block(&items)?;
         }
 
@@ -105,9 +149,7 @@ impl<K: Key, V: Value> BTree<K, V> {
     pub fn get_value(&self, key: K) -> Option<V> {
         let mut page = Page::<K, V>::read_block(self.path.as_str(), 0).unwrap();
         loop {
-            // println!("PAGE TYPE {:?}", page.page_type);
             if page.page_type == PageType::Val {
-                // println!("LOOKING FOR GET VALUE");
                 return page.get_value(key);
             }
 
@@ -117,7 +159,6 @@ impl<K: Key, V: Value> BTree<K, V> {
                     if idx == 0 {
                         return None;
                     }
-                    // println!("VAL {}", page.items[idx].val);
                     page = Page::<K, V>::read_block(
                         self.path.as_str(),
                         page.items[idx - 1].val.to_u32(),
@@ -188,6 +229,7 @@ impl<K: Key, V: Value> Page<K, V> {
         let mut page_type_buf = [0u8; 1];
         file.read_exact(&mut page_type_buf)?;
 
+        println!("PAGE TYPE BUF {:?}", page_type_buf);
         page_type = if page_type_buf[0] == 1 {
             PageType::Val
         } else {
@@ -234,10 +276,8 @@ impl<K: Key, V: Value> Page<K, V> {
         let mut idx;
         let mut low_idx = 0;
         let mut high_idx = self.items.len() - 1;
-        // println!("IN GET VAL");
         loop {
             idx = low_idx + (high_idx - low_idx) / 2;
-            //  println!("KEY {}", self.items[idx].key);
             if self.items[idx].key == key {
                 return Some(self.items[idx].val.clone());
             } else if low_idx >= high_idx {
@@ -272,6 +312,7 @@ impl<K: Key, V: Value> Page<K, V> {
         } else {
             0
         };
+        println!("FOR OFFSET {} WRITING TYPE {}", self.offset, type_bit);
         file.write_all(&[type_bit])?;
         for item in items {
             file.write_all(&item.key_len.to_le_bytes())?;
