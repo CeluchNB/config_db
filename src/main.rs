@@ -176,9 +176,9 @@ fn main() {
     }
 
     for el in &elements {
-        println!("LOOKING FOR {}", format!("{}", el));
+        // println!("LOOKING FOR {}", format!("{}", el));
         let tree1_result = b_tree.get_value(format!("{}", el)).unwrap();
-        println!("KEY {} VAL {}", el, tree1_result);
+        // println!("KEY {} VAL {}", el, tree1_result);
     }
 
     /* let result = b_tree.get_value(String::from("2"));

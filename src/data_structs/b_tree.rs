@@ -35,8 +35,29 @@ impl<K: Key, V: Value> BTree<K, V> {
     }
 
     pub fn insert(&self, key: K, val: V) -> io::Result<()> {
-        // TODO: START HERE, REF GETS OVERWRITTEN w/ VAL TYPE + VALS
+        println!("INSERTING {}", key);
         let mut page = Page::<K, V>::read_block(self.path.as_str(), 0)?;
+        // find current val page to insert in
+        let mut level = 1;
+        loop {
+            if page.page_type == PageType::Val || page.items.len() == 0 {
+                break;
+            }
+            let mut idx = 0;
+            for item in &page.items {
+                if item.key > key {
+                    break;
+                }
+                idx += 1;
+            }
+            page = Page::<K, V>::read_block(
+                self.path.as_str(),
+                (((level - 1) * BRANCHING_FACTOR + idx + 1) * PAGE_SIZE) as u32,
+            )?;
+            level += 1;
+        }
+
+        // insert item at correct index
         let mut idx = 0;
         let mut items: Vec<PageItem<K, V>> = page
             .items
@@ -55,14 +76,17 @@ impl<K: Key, V: Value> BTree<K, V> {
         let val_len = val.len();
         items.insert(idx, PageItem::new(key_len, key.clone(), val_len, val));
 
+        // split if the page is too big
         let vec_len = items.iter().fold(0, |len, el| {
             len + el.key_len + size_of::<usize>() + el.val_len + size_of::<usize>()
         });
+
         if vec_len > 400 {
             println!("HITTING LIMIT");
             // split
             let items1 = &items[0..(items.len() / 2)].to_vec();
             let items2 = &items[(items.len() / 2)..].to_vec();
+            // TODO: START HERE, THIS ISN'T RIGHT AT ALL
             let parent_offset =
                 (page.offset as i32 - 1).abs() / BRANCHING_FACTOR as i32 / PAGE_SIZE as i32;
 
@@ -139,6 +163,7 @@ impl<K: Key, V: Value> BTree<K, V> {
             // otherwise add ref to current ref page
         } else {
             // write block back
+            // find value page
             page.set_type(PageType::Val)?;
             page.write_block(&items)?;
         }
@@ -229,7 +254,6 @@ impl<K: Key, V: Value> Page<K, V> {
         let mut page_type_buf = [0u8; 1];
         file.read_exact(&mut page_type_buf)?;
 
-        println!("PAGE TYPE BUF {:?}", page_type_buf);
         page_type = if page_type_buf[0] == 1 {
             PageType::Val
         } else {
@@ -312,7 +336,6 @@ impl<K: Key, V: Value> Page<K, V> {
         } else {
             0
         };
-        println!("FOR OFFSET {} WRITING TYPE {}", self.offset, type_bit);
         file.write_all(&[type_bit])?;
         for item in items {
             file.write_all(&item.key_len.to_le_bytes())?;
